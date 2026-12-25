@@ -1,0 +1,33 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack uploaded zip
+        run: |
+          if ls *.zip >/dev/null 2>&1; then
+            command -v unzip || (apt-get update && apt-get install -y unzip)
+            unzip -o -q '*.zip'
+          fi
+      - name: Prepare Godot
+        run: |
+          mkdir -p ~/.local/share/godot ~/.config/godot
+          ln -s /root/.local/share/godot/export_templates ~/.local/share/godot/export_templates
+          cp /root/.config/godot/editor_settings-4*.tres ~/.config/godot/
+      - name: Smoke test
+        run: |
+          godot --headless --import
+          godot --headless --quit-after 300 2>&1 | tee run.log
+          ! grep -E "SCRIPT ERROR|Parse Error|^ERROR" run.log
+      - name: Export
+        run: |
+          mkdir -p build
+          godot --headless --export-debug Android build/WarOfEra.apk
+          test -s build/WarOfEra.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WarOfEra-apk
+          path: build/WarOfEra.apk
